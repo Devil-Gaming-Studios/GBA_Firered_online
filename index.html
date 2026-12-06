@@ -43,14 +43,17 @@ const input = document.getElementById('file');
 const game = document.getElementById('game');
 
 function start(file) {
-  const url = URL.createObjectURL(file);
+  launch(URL.createObjectURL(file), file.name);
+}
+
+function launch(url, name) {
   picker.style.display = 'none';
   game.style.display = 'block';
   game.innerHTML = '<div id="ejs"></div>';
   window.EJS_player = '#ejs';
   window.EJS_core = 'gba';
   window.EJS_gameUrl = url;
-  window.EJS_gameName = file.name.replace(/\.[^.]+$/, '');
+  window.EJS_gameName = name.replace(/\.[^.]+$/, '');
   window.EJS_pathtodata = 'https://cdn.emulatorjs.org/stable/data/';
   window.EJS_startOnLoaded = true;
   const s = document.createElement('script');
@@ -62,6 +65,19 @@ input.addEventListener('change', e => e.target.files[0] && start(e.target.files[
 ['dragenter','dragover'].forEach(t => picker.addEventListener(t, e => {e.preventDefault(); picker.classList.add('drag');}));
 ['dragleave','drop'].forEach(t => picker.addEventListener(t, e => {e.preventDefault(); picker.classList.remove('drag');}));
 picker.addEventListener('drop', e => e.dataTransfer.files[0] && start(e.dataTransfer.files[0]));
+
+// Auto-load a ROM bundled in this repo (rom.zip or rom.gba), if present.
+(async () => {
+  for (const name of ['rom.zip', 'rom.gba']) {
+    try {
+      const r = await fetch(name, {method: 'HEAD', cache: 'no-store'});
+      if (r.ok && !(r.headers.get('content-type') || '').includes('text/html')) {
+        launch(name, name);
+        return;
+      }
+    } catch (e) {}
+  }
+})();
 </script>
 </body>
 </html>
