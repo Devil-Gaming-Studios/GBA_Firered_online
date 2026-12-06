@@ -42,6 +42,7 @@ input.pid{padding:8px;border-radius:6px;border:1px solid var(--muted);background
 </div>
 <div id="game"></div>
 <div id="sync"></div>
+<button id="cloudload" style="display:none;position:fixed;top:6px;left:8px;z-index:50;padding:4px 10px;font-size:.75rem">☁ Load save</button>
 <footer>
 Emulation by <a style="color:var(--accent)" href="https://emulatorjs.org">EmulatorJS</a> (mGBA core).
 </footer>
@@ -156,7 +157,14 @@ function launch(url, name) {
   window.EJS_onSaveUpdate = e => pushSave(e && e.save ? e.save : currentSave());
   window.EJS_onSaveSave = e => pushSave(e && e.save ? e.save : currentSave());
   window.EJS_onSaveState = e => { if (e && e.state) pushState(e.state); };
-  window.EJS_Buttons = {saveSavFiles: false, loadSavFiles: false};
+  window.EJS_Buttons = {saveSavFiles: false, loadSavFiles: false, loadState: false};
+  const cl = document.getElementById('cloudload');
+  cl.style.display = 'block';
+  cl.onclick = async () => {
+    await fetchSave();
+    if (cloudState) { try { window.EJS_emulator.gameManager.loadState(cloudState); status('☁ State loaded'); } catch (e) { status('☁ Load failed'); } }
+    else status('☁ No cloud state yet');
+  };
   document.addEventListener('visibilitychange', () => { if (document.hidden) pushSave(currentSave()); });
   const s = document.createElement('script');
   s.src = 'https://cdn.emulatorjs.org/stable/data/loader.js';

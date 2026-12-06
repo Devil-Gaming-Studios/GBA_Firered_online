@@ -14,3 +14,6 @@ drop policy if exists "open update" on public.saves;
 create policy "open read"   on public.saves for select using (true);
 create policy "open insert" on public.saves for insert with check (true);
 create policy "open update" on public.saves for update using (true) with check (true);
+
+grant usage on schema public to anon;
+grant select, insert, update on public.saves to anon;
