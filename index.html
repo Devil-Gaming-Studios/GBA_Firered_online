@@ -8,50 +8,112 @@
 <meta name="theme-color" content="#0f1115">
 <title>GBA Web Player</title>
 <style>
-  :root{--bg:#0f1115;--fg:#e8e8ee;--accent:#e4572e;--muted:#8a8fa0}
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center}
-  header{padding:24px 16px 8px;text-align:center}
-  h1{margin:0;font-size:1.6rem}
-  p.sub{color:var(--muted);margin:6px 0 0;font-size:.9rem}
-  #picker{margin:24px 16px;padding:32px;border:2px dashed var(--muted);border-radius:12px;text-align:center;max-width:480px;width:100%}
-  #picker.drag{border-color:var(--accent)}
-  button,label.btn{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:1rem;cursor:pointer;display:inline-block}
-  #game{width:100%;max-width:960px;height:min(70vh,640px);margin:16px auto;display:none}
-  body.playing{overflow:hidden;touch-action:none;overscroll-behavior:none}
-  body.playing header,body.playing footer{display:none}
-  body.playing #game{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;margin:0;z-index:10;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:#000}
-  #game > div,#ejs{width:100%;height:100%}
-  @media (max-width:600px){#picker{padding:24px 16px}h1{font-size:1.3rem}}
-  footer{color:var(--muted);font-size:.75rem;padding:16px;text-align:center;max-width:560px}
+:root{--bg:#0f1115;--fg:#e8e8ee;--accent:#e4572e;--muted:#8a8fa0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column;align-items:center}
+header{padding:24px 16px 8px;text-align:center}
+h1{margin:0;font-size:1.6rem}
+p.sub{color:var(--muted);margin:6px 0 0;font-size:.9rem}
+#picker{margin:24px 16px;padding:32px;border:2px dashed var(--muted);border-radius:12px;text-align:center;max-width:480px;width:100%}
+#picker.drag{border-color:var(--accent)}
+button,label.btn{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:1rem;cursor:pointer;display:inline-block}
+#game{width:100%;max-width:960px;height:min(70vh,640px);margin:16px auto;display:none}
+body.playing{overflow:hidden;touch-action:none;overscroll-behavior:none}
+body.playing header,body.playing footer{display:none}
+body.playing #game{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;margin:0;z-index:10;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:#000}
+#game > div,#ejs{width:100%;height:100%}
+#sync{position:fixed;top:6px;right:8px;z-index:50;font-size:.7rem;color:#9fe39f;background:#000a;padding:2px 8px;border-radius:6px;display:none}
+@media (max-width:600px){#picker{padding:24px 16px}h1{font-size:1.3rem}}
+footer{color:var(--muted);font-size:.75rem;padding:16px;text-align:center;max-width:560px}
+input.pid{padding:8px;border-radius:6px;border:1px solid var(--muted);background:#000;color:var(--fg);margin-bottom:10px}
 </style>
 </head>
 <body>
 <header>
-  <h1>GBA Web Player</h1>
-  <p class="sub">Runs entirely in your browser. Load your own legally owned .gba ROM — nothing is uploaded.</p>
+<h1>GBA Web Player</h1>
+<p class="sub">Runs in your browser. Saves sync to the cloud under your Player ID.</p>
 </header>
-
 <div id="picker">
-  <p>Drop a <code>.gba</code> (or <code>.zip</code>) file here</p>
-  <label class="btn">Choose ROM<input id="file" type="file" accept=".gba,.zip" hidden></label>
-  <p id="last" style="display:none;margin-top:16px"></p>
+<p>Player ID (same ID on any device = same save):</p>
+<input id="pid" class="pid" placeholder="e.g. ravi" maxlength="40">
+<p>Drop a <code>.gba</code> (or <code>.zip</code>) file here</p>
+<label class="btn">Choose ROM<input id="file" type="file" accept=".gba,.zip" hidden></label>
+<p id="last" style="display:none;margin-top:16px"></p>
 </div>
-
 <div id="game"></div>
-
+<div id="sync"></div>
 <footer>
-  Emulation by <a style="color:var(--accent)" href="https://emulatorjs.org">EmulatorJS</a> (mGBA core).
-  This site hosts no ROMs or BIOS files. Save data stays in your browser.
+Emulation by <a style="color:var(--accent)" href="https://emulatorjs.org">EmulatorJS</a> (mGBA core).
 </footer>
-
 <script>
+const SB_URL = 'https://bqqlsnwfrbfhpqrstktp.supabase.co';
+const SB_KEY = 'sb_publishable_VYF98s2aSSjLHB7-PD15zg_M1qzli_p';
+const HDRS = {apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json'};
+
 const picker = document.getElementById('picker');
 const input = document.getElementById('file');
 const game = document.getElementById('game');
+const pidInput = document.getElementById('pid');
+const syncEl = document.getElementById('sync');
+pidInput.value = localStorage.getItem('gba_pid') || '';
 
-function start(file) {
-  launch(URL.createObjectURL(file), file.name);
+let PLAYER = '';
+let cloudSave = null;     // Uint8Array from DB, applied at game start
+let lastUploaded = '';
+
+function status(msg) {
+  syncEl.textContent = msg; syncEl.style.display = 'block';
+  clearTimeout(status.t); status.t = setTimeout(() => syncEl.style.display = 'none', 3000);
+}
+const b64 = u8 => { let s=''; for (let i=0;i<u8.length;i+=0x8000) s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000)); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+
+async function fetchSave() {
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/saves?player_id=eq.${encodeURIComponent(PLAYER)}&select=save_b64`, {headers: HDRS});
+    const rows = await r.json();
+    if (rows[0]) { lastUploaded = rows[0].save_b64; return unb64(rows[0].save_b64); }
+  } catch (e) { console.warn('fetch save failed', e); }
+  return null;
+}
+
+async function pushSave(u8) {
+  if (!u8 || !u8.length) return;
+  const data = b64(u8);
+  if (data === lastUploaded) return;
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/saves?on_conflict=player_id`, {
+      method: 'POST',
+      headers: {...HDRS, Prefer: 'resolution=merge-duplicates,return=minimal'},
+      body: JSON.stringify({player_id: PLAYER, save_b64: data, updated_at: new Date().toISOString()})
+    });
+    if (r.ok) { lastUploaded = data; status('☁ Saved'); } else status('☁ Save failed');
+  } catch (e) { status('☁ Save failed'); }
+}
+
+function currentSave() {
+  try { return window.EJS_emulator.gameManager.getSaveFile(); } catch (e) { return null; }
+}
+function applyCloudSave() {
+  if (!cloudSave) return;
+  try {
+    const gm = window.EJS_emulator.gameManager;
+    const path = gm.getSaveFilePath();
+    gm.FS.writeFile(path, cloudSave);
+    gm.loadSaveFiles();
+    gm.restart && gm.restart();   // reboot so the game reads the loaded SRAM
+    status('☁ Save loaded');
+  } catch (e) { console.warn('apply save failed', e); }
+}
+
+async function start(file) { await begin(URL.createObjectURL(file), file.name); }
+
+async function begin(url, name) {
+  PLAYER = (pidInput.value || '').trim();
+  if (!PLAYER) { alert('Enter a Player ID first'); return; }
+  localStorage.setItem('gba_pid', PLAYER);
+  cloudSave = await fetchSave();
+  launch(url, name);
 }
 
 function launch(url, name) {
@@ -67,6 +129,13 @@ function launch(url, name) {
   window.EJS_startOnLoaded = true;
   window.EJS_mouse = false;
   window.EJS_threads = false;
+  window.EJS_onGameStart = () => {
+    setTimeout(applyCloudSave, 500);
+    setInterval(() => pushSave(currentSave()), 15000);   // periodic backup
+  };
+  window.EJS_onSaveUpdate = e => pushSave(e && e.save ? e.save : currentSave());
+  window.EJS_onSaveSave = () => pushSave(currentSave());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) pushSave(currentSave()); });
   const s = document.createElement('script');
   s.src = 'https://cdn.emulatorjs.org/stable/data/loader.js';
   document.body.appendChild(s);
@@ -77,13 +146,18 @@ input.addEventListener('change', e => e.target.files[0] && start(e.target.files[
 ['dragleave','drop'].forEach(t => picker.addEventListener(t, e => {e.preventDefault(); picker.classList.remove('drag');}));
 picker.addEventListener('drop', e => e.dataTransfer.files[0] && start(e.dataTransfer.files[0]));
 
-// Auto-load a ROM bundled in this repo (rom.zip or rom.gba), if present.
+// Bundled ROM: shown as a button so the Player ID can be entered first.
 (async () => {
   for (const name of ['rom.zip', 'rom.gba']) {
     try {
       const r = await fetch(name, {method: 'HEAD', cache: 'no-store'});
       if (r.ok && !(r.headers.get('content-type') || '').includes('text/html')) {
-        launch(name, name);
+        const b = document.createElement('button');
+        b.textContent = 'Play bundled game';
+        b.style.marginTop = '16px';
+        b.onclick = () => begin(name, name);
+        const last = document.getElementById('last');
+        last.style.display = 'block'; last.appendChild(b);
         return;
       }
     } catch (e) {}
