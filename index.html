@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f1115">
 <title>GBA Web Player</title>
 <style>
   :root{--bg:#0f1115;--fg:#e8e8ee;--accent:#e4572e;--muted:#8a8fa0}
@@ -15,6 +18,11 @@
   #picker.drag{border-color:var(--accent)}
   button,label.btn{background:var(--accent);color:#fff;border:0;border-radius:8px;padding:10px 18px;font-size:1rem;cursor:pointer;display:inline-block}
   #game{width:100%;max-width:960px;height:min(70vh,640px);margin:16px auto;display:none}
+  body.playing{overflow:hidden;touch-action:none;overscroll-behavior:none}
+  body.playing header,body.playing footer{display:none}
+  body.playing #game{position:fixed;inset:0;width:100vw;height:100vh;height:100dvh;max-width:none;margin:0;z-index:10;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);background:#000}
+  #game > div,#ejs{width:100%;height:100%}
+  @media (max-width:600px){#picker{padding:24px 16px}h1{font-size:1.3rem}}
   footer{color:var(--muted);font-size:.75rem;padding:16px;text-align:center;max-width:560px}
 </style>
 </head>
@@ -49,6 +57,7 @@ function start(file) {
 function launch(url, name) {
   picker.style.display = 'none';
   game.style.display = 'block';
+  document.body.classList.add('playing');
   game.innerHTML = '<div id="ejs"></div>';
   window.EJS_player = '#ejs';
   window.EJS_core = 'gba';
@@ -56,6 +65,8 @@ function launch(url, name) {
   window.EJS_gameName = name.replace(/\.[^.]+$/, '');
   window.EJS_pathtodata = 'https://cdn.emulatorjs.org/stable/data/';
   window.EJS_startOnLoaded = true;
+  window.EJS_mouse = false;
+  window.EJS_threads = false;
   const s = document.createElement('script');
   s.src = 'https://cdn.emulatorjs.org/stable/data/loader.js';
   document.body.appendChild(s);
