@@ -60,6 +60,8 @@ pidInput.value = localStorage.getItem('gba_pid') || '';
 let PLAYER = '';
 let cloudSave = null;     // Uint8Array from DB, applied at game start
 let lastUploaded = '';
+let cloudState = null;
+let lastState = '';
 
 function status(msg) {
   syncEl.textContent = msg; syncEl.style.display = 'block';
@@ -70,11 +72,28 @@ const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 
 async function fetchSave() {
   try {
-    const r = await fetch(`${SB_URL}/rest/v1/saves?player_id=eq.${encodeURIComponent(PLAYER)}&select=save_b64`, {headers: HDRS});
+    const r = await fetch(`${SB_URL}/rest/v1/saves?player_id=eq.${encodeURIComponent(PLAYER)}&select=save_b64,state_b64`, {headers: HDRS});
     const rows = await r.json();
-    if (rows[0]) { lastUploaded = rows[0].save_b64; return unb64(rows[0].save_b64); }
+    if (rows[0]) {
+      if (rows[0].state_b64) { lastState = rows[0].state_b64; cloudState = unb64(rows[0].state_b64); }
+      if (rows[0].save_b64) { lastUploaded = rows[0].save_b64; return unb64(rows[0].save_b64); }
+    }
   } catch (e) { console.warn('fetch save failed', e); }
   return null;
+}
+
+async function pushState(u8) {
+  if (!u8 || !u8.length) return;
+  const data = b64(u8);
+  if (data === lastState) return;
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/saves?on_conflict=player_id`, {
+      method: 'POST',
+      headers: {...HDRS, Prefer: 'resolution=merge-duplicates,return=minimal'},
+      body: JSON.stringify({player_id: PLAYER, state_b64: data, updated_at: new Date().toISOString()})
+    });
+    if (r.ok) { lastState = data; status('☁ State saved'); } else status('☁ State save failed');
+  } catch (e) { status('☁ State save failed'); }
 }
 
 async function pushSave(u8) {
@@ -131,10 +150,13 @@ function launch(url, name) {
   window.EJS_threads = false;
   window.EJS_onGameStart = () => {
     setTimeout(applyCloudSave, 500);
+    setTimeout(() => { if (cloudState) { try { window.EJS_emulator.gameManager.loadState(cloudState); status('☁ State loaded'); } catch (e) { console.warn(e); } } }, 1500);
     setInterval(() => pushSave(currentSave()), 15000);   // periodic backup
   };
   window.EJS_onSaveUpdate = e => pushSave(e && e.save ? e.save : currentSave());
-  window.EJS_onSaveSave = () => pushSave(currentSave());
+  window.EJS_onSaveSave = e => pushSave(e && e.save ? e.save : currentSave());
+  window.EJS_onSaveState = e => { if (e && e.state) pushState(e.state); };
+  window.EJS_Buttons = {saveSavFiles: false, loadSavFiles: false};
   document.addEventListener('visibilitychange', () => { if (document.hidden) pushSave(currentSave()); });
   const s = document.createElement('script');
   s.src = 'https://cdn.emulatorjs.org/stable/data/loader.js';
